@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs';
 import * as statsService from './stats.service.js';
 import { MEMBER_FLAGS, type MemberFlag } from './stats.service.js';
 import { csvField } from './entries.service.js';
-import { monthRange, yearRange, getLastCompletedMonth } from '../lib/dateParams.js';
+import { monthRange, monthSpan, yearRange, getLastCompletedMonth } from '../lib/dateParams.js';
 
 const REPORTS_DIR = process.env['REPORTS_DIR'] ?? path.join(process.cwd(), 'reports');
 fs.mkdirSync(REPORTS_DIR, { recursive: true });
@@ -51,6 +51,10 @@ function statsLabel(flags: MemberFlag[]): string {
 // CSV-Berichte liegen als Ordner (ohne Endung) im Berichtsordner, Excel-Berichte als .xlsx-Datei
 function monthlyBase(yearMonth: string, flags: MemberFlag[] = []): string {
   return `Finanzamt_Monat_${yearMonth}${flagSuffix(flags)}`;
+}
+
+function rangeBase(fromMonth: string, toMonth: string, flags: MemberFlag[] = []): string {
+  return `Finanzamt_Zeitraum_${fromMonth}_bis_${toMonth}${flagSuffix(flags)}`;
 }
 
 function yearlyBase(year: string, flags: MemberFlag[] = []): string {
@@ -205,12 +209,16 @@ export async function generateMonthlyAttendanceReport(
   return writeReport(sheets, monthlyBase(yearMonth, flags), format);
 }
 
-export async function generateYearlyAttendanceReport(
-  year: string,
-  format: ReportFormat = 'xlsx',
-  flags: MemberFlag[] = []
+// Bericht über mehrere Monate (Jahr oder frei gewählter Zeitraum): Übersicht pro Monat und je ein Sheet
+// pro Monat mit Eintritten
+async function generateMonthsReport(
+  label: string,
+  range: { from: string; to: string; months: string[] },
+  base: string,
+  format: ReportFormat,
+  flags: MemberFlag[]
 ): Promise<{ filename: string; path: string }> {
-  const { from, to, months } = yearRange(year);
+  const { from, to, months } = range;
   const monthRows = await statsService.getAttendanceByMonth(from, to, flags);
   const byMonth = new Map(monthRows.map((r) => [r.month, r.total]));
 
@@ -224,7 +232,7 @@ export async function generateYearlyAttendanceReport(
       rows: months.map((month) => ({ month, total: byMonth.get(month) ?? 0 })),
       summary: [
         statsLabel(flags),
-        year,
+        label,
         'Eintritte gesamt',
         [...byMonth.values()].reduce((sum, n) => sum + n, 0),
         'Monate mit Eintritten',
@@ -233,9 +241,9 @@ export async function generateYearlyAttendanceReport(
     },
   ];
 
-  if (flags.length) sheets.push(await selectionSheet(from, to, year, flags));
+  if (flags.length) sheets.push(await selectionSheet(from, to, label, flags));
 
-  // Ein Sheet pro Monat mit Eintritten (statt pro Tag) - sonst zu viele Sheets für ein ganzes Jahr.
+  // Ein Sheet pro Monat mit Eintritten (statt pro Tag) - sonst zu viele Sheets für mehrere Monate.
   // Jede Zeile ist ein einzelner Besuch; Mitglieder, die mehrfach im Monat waren, erscheinen mehrfach.
   for (const month of months) {
     if ((byMonth.get(month) ?? 0) === 0) continue;
@@ -249,7 +257,24 @@ export async function generateYearlyAttendanceReport(
     });
   }
 
-  return writeReport(sheets, yearlyBase(year, flags), format);
+  return writeReport(sheets, base, format);
+}
+
+export async function generateYearlyAttendanceReport(
+  year: string,
+  format: ReportFormat = 'xlsx',
+  flags: MemberFlag[] = []
+): Promise<{ filename: string; path: string }> {
+  return generateMonthsReport(year, yearRange(year), yearlyBase(year, flags), format, flags);
+}
+
+export async function generateRangeAttendanceReport(
+  fromMonth: string,
+  toMonth: string,
+  format: ReportFormat = 'xlsx',
+  flags: MemberFlag[] = []
+): Promise<{ filename: string; path: string }> {
+  return generateMonthsReport(`${fromMonth} bis ${toMonth}`, monthSpan(fromMonth, toMonth), rangeBase(fromMonth, toMonth, flags), format, flags);
 }
 
 export async function ensureMonthlyReportsUpToDate(): Promise<void> {
@@ -265,6 +290,25 @@ const FLAG_ALT = Object.values(FLAG_FILE).join('|');
 const FLAG_PART = `(_(?:${FLAG_ALT})(?:-(?:${FLAG_ALT}))*)?`;
 const MONTHLY_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Monat_(\d{4}-\d{2})${FLAG_PART}(\.xlsx|_md)?$`);
 const YEARLY_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Jahr_(\d{4})${FLAG_PART}(\.xlsx|_md)?$`);
+const RANGE_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Zeitraum_(\d{4}-\d{2})_bis_(\d{4}-\d{2})${FLAG_PART}(\.xlsx|_md)?$`);
+
+interface ParsedReportName {
+  scope: 'month' | 'year' | 'range';
+  period: string;
+  periodTo: string | null;
+  flagPart: string | undefined;
+  ext: string | undefined;
+}
+
+function parseReportName(name: string): ParsedReportName | null {
+  const month = MONTHLY_FILE_PATTERN.exec(name);
+  if (month) return { scope: 'month', period: month[1], periodTo: null, flagPart: month[2], ext: month[3] };
+  const year = YEARLY_FILE_PATTERN.exec(name);
+  if (year) return { scope: 'year', period: year[1], periodTo: null, flagPart: year[2], ext: year[3] };
+  const range = RANGE_FILE_PATTERN.exec(name);
+  if (range) return { scope: 'range', period: range[1], periodTo: range[2], flagPart: range[3], ext: range[4] };
+  return null;
+}
 
 function parseFlagSuffix(suffix: string | undefined): MemberFlag[] {
   if (!suffix) return [];
@@ -275,7 +319,9 @@ function parseFlagSuffix(suffix: string | undefined): MemberFlag[] {
 export interface ReportFile {
   filename: string;
   period: string;
-  scope: 'month' | 'year';
+  /** Nur bei Zeitraum-Berichten: Endmonat (period ist dann der Startmonat) */
+  periodTo: string | null;
+  scope: 'month' | 'year' | 'range';
   format: ReportFormat;
   /** Kennzeichen-Auswahl; leer = alle Mitglieder */
   flags: MemberFlag[];
@@ -293,25 +339,25 @@ export function listReports(): ReportFile[] {
   return fs
     .readdirSync(REPORTS_DIR, { withFileTypes: true })
     .flatMap((entry): ReportFile[] => {
-      const match = MONTHLY_FILE_PATTERN.exec(entry.name) ?? YEARLY_FILE_PATTERN.exec(entry.name);
-      if (!match) return [];
-      const scope = entry.name.startsWith('Finanzamt_Monat_') ? 'month' : 'year';
+      const parsed = parseReportName(entry.name);
+      if (!parsed) return [];
+      const { scope, period, periodTo, flagPart, ext } = parsed;
       const full = path.join(REPORTS_DIR, entry.name);
       // Excel = Datei mit .xlsx, CSV = Ordner ohne Endung, Markdown = Ordner mit Endung _md
-      if (entry.isFile() && match[3] === '.xlsx') {
+      if (entry.isFile() && ext === '.xlsx') {
         const stat = fs.statSync(full);
-        return [{ filename: entry.name, period: match[1], scope, format: 'xlsx', flags: parseFlagSuffix(match[2]), files: [], sizeBytes: stat.size, createdAt: stat.mtime.toISOString() }];
+        return [{ filename: entry.name, period, periodTo, scope, format: 'xlsx', flags: parseFlagSuffix(flagPart), files: [], sizeBytes: stat.size, createdAt: stat.mtime.toISOString() }];
       }
-      if (entry.isDirectory() && match[3] !== '.xlsx') {
-        const format = match[3] === '_md' ? 'md' : 'csv';
+      if (entry.isDirectory() && ext !== '.xlsx') {
+        const format = ext === '_md' ? 'md' : 'csv';
         const files = listFolderFiles(entry.name, format === 'md' ? '.md' : '.csv');
         const sizeBytes = files.reduce((sum, f) => sum + fs.statSync(path.join(full, f)).size, 0);
-        return [{ filename: entry.name, period: match[1], scope, format, flags: parseFlagSuffix(match[2]), files, sizeBytes, createdAt: fs.statSync(full).mtime.toISOString() }];
+        return [{ filename: entry.name, period, periodTo, scope, format, flags: parseFlagSuffix(flagPart), files, sizeBytes, createdAt: fs.statSync(full).mtime.toISOString() }];
       }
       return [];
     })
     .sort((a, b) =>
-      a.scope === b.scope ? b.period.localeCompare(a.period) || a.flags.length - b.flags.length || a.flags.join().localeCompare(b.flags.join()) || a.format.localeCompare(b.format) : a.scope.localeCompare(b.scope)
+      a.scope === b.scope ? b.period.localeCompare(a.period) || (b.periodTo ?? '').localeCompare(a.periodTo ?? '') || a.flags.length - b.flags.length || a.flags.join().localeCompare(b.flags.join()) || a.format.localeCompare(b.format) : a.scope.localeCompare(b.scope)
     );
 }
 

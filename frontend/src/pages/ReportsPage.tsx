@@ -59,7 +59,8 @@ export function ReportsPage() {
 
 function FinanzamtTab() {
   const queryClient = useQueryClient();
-  const [scope, setScope] = useState<'month' | 'year'>('month');
+  const [scope, setScope] = useState<'month' | 'year' | 'range'>('month');
+  const [periodTo, setPeriodTo] = useState('');
   const [period, setPeriod] = useState('');
   const [format, setFormat] = useState<'xlsx' | 'csv' | 'md'>('xlsx');
   const [flags, setFlags] = useState<ReportFlag[]>([]);
@@ -71,17 +72,18 @@ function FinanzamtTab() {
   });
 
   const generateMutation = useMutation({
-    mutationFn: () => reportsApi.generate(scope, format, flags, period || undefined),
+    mutationFn: () => reportsApi.generate(scope, format, flags, period || undefined, scope === 'range' ? periodTo || undefined : undefined),
     onSuccess: () => {
       showToast('success', format === 'xlsx' ? 'Bericht erzeugt (Excel).' : 'Bericht erzeugt (Ordner mit Dateien).');
       queryClient.invalidateQueries({ queryKey: ['monthly-reports'] });
     },
-    onError: () => showToast('error', 'Bericht konnte nicht erzeugt werden.'),
+    onError: (err) =>
+      showToast('error', (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Bericht konnte nicht erzeugt werden.'),
   });
 
   // Erzeugt den Bericht mit denselben Einstellungen (Zeitraum, Format, Kennzeichen) neu aus den aktuellen Daten
   const refreshMutation = useMutation({
-    mutationFn: (r: MonthlyReport) => reportsApi.generate(r.scope, r.format, r.flags, r.period),
+    mutationFn: (r: MonthlyReport) => reportsApi.generate(r.scope, r.format, r.flags, r.period, r.periodTo ?? undefined),
     onSuccess: () => {
       showToast('success', 'Bericht aktualisiert.');
       queryClient.invalidateQueries({ queryKey: ['monthly-reports'] });
@@ -134,6 +136,15 @@ function FinanzamtTab() {
             >
               Jahr
             </button>
+            <button
+              onClick={() => { setScope('range'); setPeriod(''); setPeriodTo(''); }}
+              className={cn(
+                'rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                scope === 'range' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              )}
+            >
+              Zeitraum
+            </button>
           </div>
 
           <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
@@ -151,7 +162,26 @@ function FinanzamtTab() {
             ))}
           </div>
 
-          {scope === 'month' ? (
+          {scope === 'range' ? (
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              von
+              <input
+                type="month"
+                value={period}
+                max={periodTo || undefined}
+                onChange={(e) => setPeriod(e.target.value)}
+                className="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+              bis
+              <input
+                type="month"
+                value={periodTo}
+                min={period || undefined}
+                onChange={(e) => setPeriodTo(e.target.value)}
+                className="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+          ) : scope === 'month' ? (
             <input
               type="month"
               value={period}
@@ -209,9 +239,9 @@ function FinanzamtTab() {
               <div className="flex items-center gap-4 px-5 py-3">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-slate-800">
-                    {r.period}
+                    {r.scope === 'range' ? `${r.period} bis ${r.periodTo}` : r.period}
                     <span className="ml-2 text-xs font-normal text-slate-400">
-                      {r.scope === 'year' ? 'Jahr' : 'Monat'}{r.flags.length ? ` · ${r.flags.map((f) => FLAG_LABELS[f]).join(', ')}` : ''} · {r.format === 'csv' ? 'CSV' : r.format === 'md' ? 'Markdown' : 'Excel'}
+                      {r.scope === 'year' ? 'Jahr' : r.scope === 'range' ? 'Zeitraum' : 'Monat'}{r.flags.length ? ` · ${r.flags.map((f) => FLAG_LABELS[f]).join(', ')}` : ''} · {r.format === 'csv' ? 'CSV' : r.format === 'md' ? 'Markdown' : 'Excel'}
                     </span>
                   </p>
                   <p className="text-xs text-slate-400">

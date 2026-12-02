@@ -43,6 +43,27 @@ export function monthRange(yearMonth: string): { from: string; to: string; days:
   return { from: toDayString(from), to: toDayString(to), days };
 }
 
+/** Von-bis-Monat (beide inklusive, höchstens 5 Jahre): Datumsgrenzen und die Liste der Monate. */
+export function monthSpan(fromMonth: string, toMonth: string): { from: string; to: string; months: string[] } {
+  if (!MONTH_PATTERN.test(fromMonth) || !MONTH_PATTERN.test(toMonth)) {
+    throw new Error('Ungültiger Zeitraum (erwartet yyyy-MM bis yyyy-MM)');
+  }
+  if (fromMonth > toMonth) {
+    throw new Error('Der Startmonat darf nicht nach dem Endmonat liegen');
+  }
+  const [fy, fm] = fromMonth.split('-').map(Number);
+  const [ty, tm] = toMonth.split('-').map(Number);
+  const count = (ty - fy) * 12 + (tm - fm) + 1;
+  if (count > 60) {
+    throw new Error('Der Zeitraum darf höchstens 5 Jahre umfassen');
+  }
+  const months = Array.from({ length: count }, (_, i) => {
+    const d = new Date(fy, fm - 1 + i, 1);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  });
+  return { from: monthRange(fromMonth).from, to: monthRange(toMonth).to, months };
+}
+
 /** yyyy-MM of the last fully completed month (the current month doesn't count, it isn't over yet). */
 export function getLastCompletedMonth(now: Date = new Date()): string {
   const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);

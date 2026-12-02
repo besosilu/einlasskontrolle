@@ -15,7 +15,7 @@ export function list(_req: Request, res: Response, next: NextFunction) {
 
 export async function generate(req: Request, res: Response, next: NextFunction) {
   try {
-    const scope = req.query['scope'] === 'year' ? 'year' : 'month';
+    const scope = req.query['scope'] === 'year' ? 'year' : req.query['scope'] === 'range' ? 'range' : 'month';
     const format = req.query['format'] === 'csv' ? 'csv' : req.query['format'] === 'md' ? 'md' : 'xlsx';
     // flags=trainer,trial,... (leer = alle Mitglieder); trainersOnly=true bleibt als Kurzform erhalten
     const requested = typeof req.query['flags'] === 'string' ? req.query['flags'].split(',').filter(Boolean) : [];
@@ -26,6 +26,25 @@ export async function generate(req: Request, res: Response, next: NextFunction) 
     }
     const flags = MEMBER_FLAGS.filter((f) => requested.includes(f));
     const period = typeof req.query['period'] === 'string' ? req.query['period'] : undefined;
+
+    if (scope === 'range') {
+      // period = Startmonat, to = Endmonat (beide yyyy-MM); Standard: Jahresbeginn bis letzter abgeschlossener Monat
+      const lastDone = reportsService.getLastCompletedMonth();
+      const fromMonth = period ?? `${lastDone.slice(0, 4)}-01`;
+      const toMonth = typeof req.query['to'] === 'string' ? req.query['to'] : lastDone >= fromMonth ? lastDone : fromMonth;
+      if (!MONTH_PATTERN.test(fromMonth) || !MONTH_PATTERN.test(toMonth)) {
+        return res.status(400).json({ error: 'Ungültiger Zeitraum (erwartet yyyy-MM bis yyyy-MM)' });
+      }
+      if (fromMonth > toMonth) {
+        return res.status(400).json({ error: 'Der Startmonat darf nicht nach dem Endmonat liegen' });
+      }
+      try {
+        const { filename } = await reportsService.generateRangeAttendanceReport(fromMonth, toMonth, format, flags);
+        return res.status(201).json({ filename });
+      } catch (err) {
+        return res.status(400).json({ error: err instanceof Error ? err.message : 'Zeitraum ungültig' });
+      }
+    }
 
     if (scope === 'year') {
       const year = period ?? String(new Date().getFullYear() - 1);

@@ -168,7 +168,9 @@ export type ReportFlag = 'trainer' | 'new_card' | 'trial' | 'pre_swim';
 export interface MonthlyReport {
   filename: string;
   period: string;
-  scope: 'month' | 'year';
+  /** Nur bei Zeitraum-Berichten: Endmonat (period ist dann der Startmonat) */
+  periodTo: string | null;
+  scope: 'month' | 'year' | 'range';
   format: 'xlsx' | 'csv' | 'md';
   flags: ReportFlag[];
   files: string[];
