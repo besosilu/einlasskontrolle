@@ -173,6 +173,7 @@ export interface MonthlyReport {
   scope: 'month' | 'year' | 'range';
   format: 'xlsx' | 'csv' | 'md';
   flags: ReportFlag[];
+  countsOnly: boolean;
   files: string[];
   sizeBytes: number;
   createdAt: string;

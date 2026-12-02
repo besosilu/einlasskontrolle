@@ -61,6 +61,7 @@ function FinanzamtTab() {
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<'month' | 'year' | 'range'>('month');
   const [periodTo, setPeriodTo] = useState('');
+  const [countsOnly, setCountsOnly] = useState(false);
   const [period, setPeriod] = useState('');
   const [format, setFormat] = useState<'xlsx' | 'csv' | 'md'>('xlsx');
   const [flags, setFlags] = useState<ReportFlag[]>([]);
@@ -72,7 +73,7 @@ function FinanzamtTab() {
   });
 
   const generateMutation = useMutation({
-    mutationFn: () => reportsApi.generate(scope, format, flags, period || undefined, scope === 'range' ? periodTo || undefined : undefined),
+    mutationFn: () => reportsApi.generate(scope, format, flags, period || undefined, scope === 'range' ? periodTo || undefined : undefined, countsOnly),
     onSuccess: () => {
       showToast('success', format === 'xlsx' ? 'Bericht erzeugt (Excel).' : 'Bericht erzeugt (Ordner mit Dateien).');
       queryClient.invalidateQueries({ queryKey: ['monthly-reports'] });
@@ -83,7 +84,7 @@ function FinanzamtTab() {
 
   // Erzeugt den Bericht mit denselben Einstellungen (Zeitraum, Format, Kennzeichen) neu aus den aktuellen Daten
   const refreshMutation = useMutation({
-    mutationFn: (r: MonthlyReport) => reportsApi.generate(r.scope, r.format, r.flags, r.period, r.periodTo ?? undefined),
+    mutationFn: (r: MonthlyReport) => reportsApi.generate(r.scope, r.format, r.flags, r.period, r.periodTo ?? undefined, r.countsOnly),
     onSuccess: () => {
       showToast('success', 'Bericht aktualisiert.');
       queryClient.invalidateQueries({ queryKey: ['monthly-reports'] });
@@ -215,6 +216,16 @@ function FinanzamtTab() {
             ))}
           </fieldset>
 
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600" title="Nur die Anzahl der Mitglieder pro Scan-Tag, ohne Namen">
+            <input
+              type="checkbox"
+              checked={countsOnly}
+              onChange={(e) => setCountsOnly(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300"
+            />
+            nur Anzahl pro Scan-Tag
+          </label>
+
           <button
             onClick={() => generateMutation.mutate()}
             disabled={generateMutation.isPending}
@@ -241,7 +252,7 @@ function FinanzamtTab() {
                   <p className="text-sm font-medium text-slate-800">
                     {r.scope === 'range' ? `${r.period} bis ${r.periodTo}` : r.period}
                     <span className="ml-2 text-xs font-normal text-slate-400">
-                      {r.scope === 'year' ? 'Jahr' : r.scope === 'range' ? 'Zeitraum' : 'Monat'}{r.flags.length ? ` · ${r.flags.map((f) => FLAG_LABELS[f]).join(', ')}` : ''} · {r.format === 'csv' ? 'CSV' : r.format === 'md' ? 'Markdown' : 'Excel'}
+                      {r.scope === 'year' ? 'Jahr' : r.scope === 'range' ? 'Zeitraum' : 'Monat'}{r.flags.length ? ` · ${r.flags.map((f) => FLAG_LABELS[f]).join(', ')}` : ''}{r.countsOnly ? ' · nur Anzahl' : ''} · {r.format === 'csv' ? 'CSV' : r.format === 'md' ? 'Markdown' : 'Excel'}
                     </span>
                   </p>
                   <p className="text-xs text-slate-400">

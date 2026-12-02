@@ -25,6 +25,7 @@ export async function generate(req: Request, res: Response, next: NextFunction) 
       return res.status(400).json({ error: `Unbekanntes Kennzeichen: ${unknown.join(', ')}` });
     }
     const flags = MEMBER_FLAGS.filter((f) => requested.includes(f));
+    const countsOnly = req.query['countsOnly'] === 'true';
     const period = typeof req.query['period'] === 'string' ? req.query['period'] : undefined;
 
     if (scope === 'range') {
@@ -39,7 +40,7 @@ export async function generate(req: Request, res: Response, next: NextFunction) 
         return res.status(400).json({ error: 'Der Startmonat darf nicht nach dem Endmonat liegen' });
       }
       try {
-        const { filename } = await reportsService.generateRangeAttendanceReport(fromMonth, toMonth, format, flags);
+        const { filename } = await reportsService.generateRangeAttendanceReport(fromMonth, toMonth, format, flags, countsOnly);
         return res.status(201).json({ filename });
       } catch (err) {
         return res.status(400).json({ error: err instanceof Error ? err.message : 'Zeitraum ungültig' });
@@ -51,7 +52,7 @@ export async function generate(req: Request, res: Response, next: NextFunction) 
       if (!YEAR_PATTERN.test(year)) {
         return res.status(400).json({ error: 'Ungültiges Jahr (erwartet yyyy)' });
       }
-      const { filename } = await reportsService.generateYearlyAttendanceReport(year, format, flags);
+      const { filename } = await reportsService.generateYearlyAttendanceReport(year, format, flags, countsOnly);
       return res.status(201).json({ filename });
     }
 
@@ -59,7 +60,7 @@ export async function generate(req: Request, res: Response, next: NextFunction) 
     if (!MONTH_PATTERN.test(month)) {
       return res.status(400).json({ error: 'Ungültiger Monat (erwartet yyyy-MM)' });
     }
-    const { filename } = await reportsService.generateMonthlyAttendanceReport(month, format, flags);
+    const { filename } = await reportsService.generateMonthlyAttendanceReport(month, format, flags, countsOnly);
     res.status(201).json({ filename });
   } catch (err) {
     next(err);
