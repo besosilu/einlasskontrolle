@@ -109,7 +109,7 @@ export function ScannerPage() {
               scanMutation.isPending
                 ? 'border-blue-300 bg-blue-50'
                 : scanFeedback?.type === 'success'
-                ? 'border-emerald-300 bg-emerald-50'
+                ? 'border-solid border-emerald-500 bg-emerald-50 ring-4 ring-emerald-400/60 shadow-lg'
                 : scanFeedback?.type === 'error'
                 ? 'border-red-300 bg-red-50'
                 : scanFeedback?.type === 'warning'
