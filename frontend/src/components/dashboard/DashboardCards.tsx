@@ -2,19 +2,26 @@ import { useQuery } from '@tanstack/react-query';
 import { statsApi } from '@/api/stats';
 import { Users, ScanLine, PenLine, FlaskConical, CreditCard } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { format, parseISO } from 'date-fns';
+import { de } from 'date-fns/locale';
+import { todayIso } from '@/utils/dateUtils';
 
-export function DashboardCards() {
+// date: gewählter Tag (nur Admins); ohne Angabe gelten die Zahlen für heute
+export function DashboardCards({ date }: { date?: string }) {
   const { data } = useQuery({
-    queryKey: ['dashboard'],
-    queryFn: statsApi.dashboard,
+    queryKey: ['dashboard', date ?? 'today'],
+    queryFn: () => statsApi.dashboard(date),
     refetchInterval: 30_000,
   });
 
   if (!data) return null;
 
+  // Bei einem anderen Tag als heute zeigen die Beschriftungen, auf welchen Tag, welche Woche und welchen Monat sich die Zahlen beziehen
+  const other = date && date !== todayIso() ? parseISO(date) : null;
+
   const cards = [
     {
-      label: 'Heute gesamt',
+      label: other ? `Gesamt am ${format(other, 'dd.MM.yyyy')}` : 'Heute gesamt',
       value: data.today.total,
       sub: `${data.today.scans} Scan · ${data.today.manual} Manuell`,
       icon: Users,
@@ -22,14 +29,14 @@ export function DashboardCards() {
       bg: 'bg-blue-50',
     },
     {
-      label: 'Diese Woche',
+      label: other ? `Woche (KW ${format(other, 'II')})` : 'Diese Woche',
       value: data.weekTotal,
       icon: ScanLine,
       color: 'text-violet-600',
       bg: 'bg-violet-50',
     },
     {
-      label: 'Dieser Monat',
+      label: other ? format(other, 'LLLL yyyy', { locale: de }) : 'Dieser Monat',
       value: data.monthTotal,
       icon: PenLine,
       color: 'text-emerald-600',

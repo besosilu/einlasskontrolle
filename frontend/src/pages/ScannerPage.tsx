@@ -17,6 +17,7 @@ import { showToast } from '@/components/ui/Toast';
 import { membersApi } from '@/api/members';
 import type { Warning, EntryResult } from '@/types';
 import { cn } from '@/utils/cn';
+import { useAuth } from '@/context/AuthContext';
 
 type ScanFeedback = { type: 'success' | 'error' | 'warning'; name?: string } | null;
 
@@ -29,6 +30,7 @@ export function ScannerPage() {
   const [followToday, setFollowToday] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
 
   // The gate PC stays on this page all day: roll over to the new day at midnight (browser clock)
   useEffect(() => {
@@ -89,7 +91,8 @@ export function ScannerPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <DashboardCards />
+      {/* Admins sehen die Zahlen für den im Kalender gewählten Tag, alle anderen immer für heute */}
+      <DashboardCards date={isAdmin ? selectedDateStr : undefined} />
 
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-800">Einlasskontrolle</h1>

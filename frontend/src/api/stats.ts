@@ -27,8 +27,9 @@ export interface Workload {
 }
 
 export const statsApi = {
-  dashboard: () =>
-    client.get<Dashboard>('/stats/dashboard', { params: { date: todayIso() } }).then((r) => r.data),
+  // date (yyyy-MM-dd): Tag, auf den sich Tages-, Wochen- und Monatszahl beziehen; Standard ist heute
+  dashboard: (date?: string) =>
+    client.get<Dashboard>('/stats/dashboard', { params: { date: date ?? todayIso() } }).then((r) => r.data),
 
   workload: (year?: number) =>
     client.get<Workload>('/stats/workload', { params: { year } }).then((r) => r.data),
