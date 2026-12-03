@@ -51,33 +51,34 @@ export function DashboardCards() {
     },
   ];
 
-  // Nur die heutigen Einlässe stehen groß da; Woche, Monat und die Kennzeichen-Zähler sind kompakt daneben
+  // Eine Karte: links die große Zahl der heutigen Einlässe, rechts davon durch eine Linie getrennt
+  // die kleineren Zähler (Woche, Monat, Kennzeichen)
   const [today, ...others] = cards;
 
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-center">
-      <div className="rounded-xl border border-slate-200 bg-white px-5 py-4 md:w-64 md:flex-shrink-0">
-        <div className={cn('mb-2 inline-flex rounded-lg p-2', today.bg)}>
-          <today.icon className={cn('h-4 w-4', today.color)} />
+    <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white px-6 py-4 md:flex-row md:items-center md:gap-8">
+      <div className="flex items-center gap-4 md:flex-shrink-0">
+        <div className={cn('flex h-12 w-12 items-center justify-center rounded-xl', today.bg)}>
+          <today.icon className={cn('h-6 w-6', today.color)} />
         </div>
-        <p className={cn('text-4xl font-bold leading-none tabular-nums', today.color)}>{today.value}</p>
-        <p className="mt-1.5 text-xs font-medium text-slate-600">{today.label}</p>
-        {today.sub && <p className="text-xs text-slate-400">{today.sub}</p>}
+        <div>
+          <p className="text-xs font-medium text-slate-500">{today.label}</p>
+          <p className={cn('text-5xl font-bold leading-none tabular-nums', today.color)}>{today.value}</p>
+          {today.sub && <p className="mt-1 text-xs text-slate-400">{today.sub}</p>}
+        </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
-        {others.map(({ label, value, icon: Icon, color, bg }) => (
-          <div key={label} className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <div className={cn('flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md', bg)}>
+      <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 border-t border-slate-100 pt-4 sm:grid-cols-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
+        {others.map(({ label, value, icon: Icon, color }) => (
+          <div key={label}>
+            <dt className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <Icon className={cn('h-3.5 w-3.5', color)} />
-            </div>
-            <div className="min-w-0">
-              <p className={cn('text-base font-semibold leading-tight tabular-nums', color)}>{value}</p>
-              <p className="truncate text-[11px] leading-tight text-slate-500">{label}</p>
-            </div>
+              {label}
+            </dt>
+            <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-800">{value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   );
 }
