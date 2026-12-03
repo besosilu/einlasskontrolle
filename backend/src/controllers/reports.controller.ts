@@ -16,7 +16,7 @@ export function list(_req: Request, res: Response, next: NextFunction) {
 export async function generate(req: Request, res: Response, next: NextFunction) {
   try {
     const scope = req.query['scope'] === 'year' ? 'year' : req.query['scope'] === 'range' ? 'range' : 'month';
-    const format = req.query['format'] === 'csv' ? 'csv' : req.query['format'] === 'md' ? 'md' : 'xlsx';
+    const format = req.query['format'] === 'csv' ? 'csv' : req.query['format'] === 'md' ? 'md' : req.query['format'] === 'pdf' ? 'pdf' : 'xlsx';
     // flags=trainer,trial,... (leer = alle Mitglieder); trainersOnly=true bleibt als Kurzform erhalten
     const requested = typeof req.query['flags'] === 'string' ? req.query['flags'].split(',').filter(Boolean) : [];
     if (req.query['trainersOnly'] === 'true') requested.push('trainer');
@@ -75,6 +75,10 @@ export function download(req: Request, res: Response, next: NextFunction) {
     );
     if (!filePath) {
       return res.status(404).json({ error: 'Bericht nicht gefunden' });
+    }
+    // inline=1: PDF direkt im Browser anzeigen statt herunterladen
+    if (req.query['inline'] === '1' && filePath.endsWith('.pdf')) {
+      return res.sendFile(filePath, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline' } });
     }
     res.download(filePath);
   } catch (err) {

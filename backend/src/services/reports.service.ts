@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import ExcelJS from 'exceljs';
+import PDFDocument from 'pdfkit';
 import * as statsService from './stats.service.js';
 import { MEMBER_FLAGS, type MemberFlag } from './stats.service.js';
 import { csvField } from './entries.service.js';
@@ -15,7 +16,7 @@ const MEMBER_COLUMNS = [
   { header: 'Vorname', key: 'firstName', width: 22 },
 ];
 
-export type ReportFormat = 'xlsx' | 'csv' | 'md';
+export type ReportFormat = 'xlsx' | 'csv' | 'md' | 'pdf';
 
 // Ein Tabellenblatt: wird als Excel-Sheet oder als eine CSV-Datei geschrieben
 interface ReportSheet {
@@ -204,9 +205,97 @@ function distinctVisitors(rows: { memberNumber: string | null; lastName: string;
   return new Set(rows.map((r) => r.memberNumber ?? `${r.lastName}|${r.firstName}`)).size;
 }
 
+// PDF: ein Dokument mit allen Sheets nacheinander (Überschrift, Statistikzeile, Tabelle), A4 hochkant
+async function writePdf(sheets: ReportSheet[], base: string): Promise<{ filename: string; path: string }> {
+  const filename = `${base}.pdf`;
+  const finalPath = path.join(REPORTS_DIR, filename);
+  const tmpPath = path.join(REPORTS_DIR, `.tmp-${filename}`);
+
+  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Auswertung ${base}`, Author: 'Einlasskontrolle' } });
+  const stream = fs.createWriteStream(tmpPath);
+  const finished = new Promise<void>((resolve, reject) => {
+    stream.on('finish', resolve);
+    stream.on('error', reject);
+  });
+  doc.pipe(stream);
+
+  const left = doc.page.margins.left;
+  const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const bottom = () => doc.page.height - doc.page.margins.bottom;
+  const rowHeight = 17;
+
+  doc.font('Helvetica-Bold').fontSize(16).fillColor('#0f172a').text('Einlasskontrolle – Auswertung');
+  doc.font('Helvetica').fontSize(9).fillColor('#64748b').text(`Erstellt am ${new Date().toLocaleDateString('de-DE')}`);
+  doc.moveDown(1);
+
+  for (const sheet of sheets) {
+    // Überschrift nicht allein am Seitenende lassen
+    if (doc.y + 90 > bottom()) doc.addPage();
+
+    doc.font('Helvetica-Bold').fontSize(12).fillColor('#0f172a').text(sheet.name, left, doc.y);
+    if (sheet.summary) {
+      const [label, period, ...pairs] = sheet.summary;
+      const facts: string[] = [];
+      for (let i = 0; i + 1 < pairs.length; i += 2) facts.push(`${pairs[i]}: ${pairs[i + 1]}`);
+      doc.font('Helvetica').fontSize(9).fillColor('#475569').text([label, period, ...facts].join('  ·  '), left, doc.y + 2);
+    }
+
+    const totalUnits = sheet.columns.reduce((sum, c) => sum + c.width, 0);
+    const widths = sheet.columns.map((c) => (c.width / totalUnits) * contentWidth);
+    const numeric = sheet.columns.map((c) => sheet.rows.some((r) => typeof r[c.key] === 'number') && !sheet.rows.some((r) => typeof r[c.key] === 'string' && r[c.key] !== ''));
+
+    const drawHeader = (y: number) => {
+      doc.rect(left, y, contentWidth, rowHeight).fill('#e2e8f0');
+      let x = left;
+      sheet.columns.forEach((c, i) => {
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(c.header, x + 4, y + 4, {
+          width: widths[i] - 8, height: rowHeight, lineBreak: false, ellipsis: true, align: numeric[i] ? 'right' : 'left',
+        });
+        x += widths[i];
+      });
+    };
+
+    let y = doc.y + 8;
+    drawHeader(y);
+    y += rowHeight;
+
+    if (sheet.rows.length === 0) {
+      doc.font('Helvetica-Oblique').fontSize(9).fillColor('#64748b').text('Keine Einträge', left + 4, y + 4);
+      y += rowHeight;
+    }
+
+    sheet.rows.forEach((row, idx) => {
+      if (y + rowHeight > bottom()) {
+        doc.addPage();
+        y = doc.page.margins.top;
+        drawHeader(y);
+        y += rowHeight;
+      }
+      if (idx % 2 === 1) doc.rect(left, y, contentWidth, rowHeight).fill('#f8fafc');
+      let x = left;
+      sheet.columns.forEach((c, i) => {
+        doc.font('Helvetica').fontSize(9).fillColor('#1e293b').text(String(row[c.key] ?? ''), x + 4, y + 4, {
+          width: widths[i] - 8, height: rowHeight, lineBreak: false, ellipsis: true, align: numeric[i] ? 'right' : 'left',
+        });
+        x += widths[i];
+      });
+      y += rowHeight;
+    });
+
+    doc.x = left;
+    doc.y = y + 18;
+  }
+
+  doc.end();
+  await finished;
+  fs.renameSync(tmpPath, finalPath);
+  return { filename, path: finalPath };
+}
+
 async function writeReport(sheets: ReportSheet[], base: string, format: ReportFormat) {
   if (format === 'csv') return writeCsvFolder(sheets, base);
   if (format === 'md') return writeMarkdownFolder(sheets, base);
+  if (format === 'pdf') return writePdf(sheets, base);
   return writeXlsx(sheets, base);
 }
 
@@ -349,9 +438,9 @@ export async function ensureMonthlyReportsUpToDate(): Promise<void> {
 const FLAG_ALT = Object.values(FLAG_FILE).join('|');
 const FLAG_PART = `(_(?:${FLAG_ALT})(?:-(?:${FLAG_ALT}))*)?`;
 const COUNT_PART = '(_Anzahl)?';
-const MONTHLY_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Monat_(\d{4}-\d{2})${FLAG_PART}${COUNT_PART}(\.xlsx|_md)?$`);
-const YEARLY_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Jahr_(\d{4})${FLAG_PART}${COUNT_PART}(\.xlsx|_md)?$`);
-const RANGE_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Zeitraum_(\d{4}-\d{2})_bis_(\d{4}-\d{2})${FLAG_PART}${COUNT_PART}(\.xlsx|_md)?$`);
+const MONTHLY_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Monat_(\d{4}-\d{2})${FLAG_PART}${COUNT_PART}(\.xlsx|\.pdf|_md)?$`);
+const YEARLY_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Jahr_(\d{4})${FLAG_PART}${COUNT_PART}(\.xlsx|\.pdf|_md)?$`);
+const RANGE_FILE_PATTERN = new RegExp(String.raw`^Finanzamt_Zeitraum_(\d{4}-\d{2})_bis_(\d{4}-\d{2})${FLAG_PART}${COUNT_PART}(\.xlsx|\.pdf|_md)?$`);
 
 interface ParsedReportName {
   scope: 'month' | 'year' | 'range';
@@ -408,11 +497,11 @@ export function listReports(): ReportFile[] {
       const { scope, period, periodTo, flagPart, countsOnly, ext } = parsed;
       const full = path.join(REPORTS_DIR, entry.name);
       // Excel = Datei mit .xlsx, CSV = Ordner ohne Endung, Markdown = Ordner mit Endung _md
-      if (entry.isFile() && ext === '.xlsx') {
+      if (entry.isFile() && (ext === '.xlsx' || ext === '.pdf')) {
         const stat = fs.statSync(full);
-        return [{ filename: entry.name, period, periodTo, scope, format: 'xlsx', flags: parseFlagSuffix(flagPart), countsOnly, files: [], sizeBytes: stat.size, createdAt: stat.mtime.toISOString() }];
+        return [{ filename: entry.name, period, periodTo, scope, format: ext === '.pdf' ? 'pdf' : 'xlsx', flags: parseFlagSuffix(flagPart), countsOnly, files: [], sizeBytes: stat.size, createdAt: stat.mtime.toISOString() }];
       }
-      if (entry.isDirectory() && ext !== '.xlsx') {
+      if (entry.isDirectory() && ext !== '.xlsx' && ext !== '.pdf') {
         const format = ext === '_md' ? 'md' : 'csv';
         const files = listFolderFiles(entry.name, format === 'md' ? '.md' : '.csv');
         const sizeBytes = files.reduce((sum, f) => sum + fs.statSync(path.join(full, f)).size, 0);
@@ -430,7 +519,7 @@ export function getReportPath(filename: string, file?: string): string | null {
   if (path.basename(filename) !== filename) return null;
   const report = listReports().find((r) => r.filename === filename);
   if (!report) return null;
-  if (report.format === 'xlsx') return path.join(REPORTS_DIR, filename);
+  if (report.format === 'xlsx' || report.format === 'pdf') return path.join(REPORTS_DIR, filename);
   if (!file || path.basename(file) !== file || !report.files.includes(file)) return null;
   return path.join(REPORTS_DIR, filename, file);
 }

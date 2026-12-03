@@ -8,7 +8,7 @@ import { formatDateTime } from '@/utils/dateUtils';
 import { showToast } from '@/components/ui/Toast';
 import { cn } from '@/utils/cn';
 import { useAuth } from '@/context/AuthContext';
-import { Landmark, Download, RefreshCw, Database } from 'lucide-react';
+import { Landmark, Download, RefreshCw, Database, Eye } from 'lucide-react';
 import type { MonthlyReport, ReportFlag } from '@/types';
 
 const FLAG_LABELS: Record<ReportFlag, string> = {
@@ -101,7 +101,7 @@ function FinanzamtTab() {
   const [periodTo, setPeriodTo] = useState('');
   const [countsOnly, setCountsOnly] = useState(false);
   const [period, setPeriod] = useState('');
-  const [format, setFormat] = useState<'xlsx' | 'csv' | 'md'>('xlsx');
+  const [format, setFormat] = useState<'xlsx' | 'csv' | 'md' | 'pdf'>('xlsx');
   const [flags, setFlags] = useState<ReportFlag[]>([]);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
 
@@ -113,7 +113,7 @@ function FinanzamtTab() {
   const generateMutation = useMutation({
     mutationFn: () => reportsApi.generate(scope, format, flags, period || undefined, scope === 'range' ? periodTo || undefined : undefined, countsOnly),
     onSuccess: () => {
-      showToast('success', format === 'xlsx' ? 'Bericht erzeugt (Excel).' : 'Bericht erzeugt (Ordner mit Dateien).');
+      showToast('success', format === 'xlsx' ? 'Bericht erzeugt (Excel).' : format === 'pdf' ? 'Bericht erzeugt (PDF).' : 'Bericht erzeugt (Ordner mit Dateien).');
       queryClient.invalidateQueries({ queryKey: ['monthly-reports'] });
     },
     onError: (err) =>
@@ -129,6 +129,15 @@ function FinanzamtTab() {
     },
     onError: () => showToast('error', 'Bericht konnte nicht aktualisiert werden.'),
   });
+
+  async function viewPdf(filename: string) {
+    try {
+      const blob = await reportsApi.view(filename);
+      window.open(URL.createObjectURL(blob), '_blank');
+    } catch {
+      showToast('error', 'PDF konnte nicht geöffnet werden.');
+    }
+  }
 
   async function download(filename: string, file?: string) {
     try {
@@ -222,6 +231,7 @@ function FinanzamtTab() {
                 { value: 'xlsx', label: 'Excel' },
                 { value: 'csv', label: 'CSV' },
                 { value: 'md', label: 'Markdown' },
+                { value: 'pdf', label: 'PDF' },
               ]}
             />
           </FormRow>
@@ -267,7 +277,7 @@ function FinanzamtTab() {
             <span className="font-medium text-slate-600">Wird erzeugt: </span>
             {[
               scope === 'month' ? `Monat ${period || '(letzter abgeschlossener)'}` : scope === 'year' ? `Jahr ${period || new Date().getFullYear() - 1}` : `${period || 'Jahresbeginn'} bis ${periodTo || 'letzter abgeschlossener Monat'}`,
-              format === 'xlsx' ? 'Excel' : format === 'csv' ? 'CSV' : 'Markdown',
+              format === 'xlsx' ? 'Excel' : format === 'csv' ? 'CSV' : format === 'pdf' ? 'PDF' : 'Markdown',
               flags.length ? flags.map((f) => FLAG_LABELS[f]).join(' + ') : 'alle Mitglieder',
               countsOnly ? 'nur Anzahl' : 'mit Namen',
             ].join(' · ')}
@@ -300,11 +310,11 @@ function FinanzamtTab() {
                   <p className="text-sm font-medium text-slate-800">
                     {r.scope === 'range' ? `${r.period} bis ${r.periodTo}` : r.period}
                     <span className="ml-2 text-xs font-normal text-slate-400">
-                      {r.scope === 'year' ? 'Jahr' : r.scope === 'range' ? 'Zeitraum' : 'Monat'}{r.flags.length ? ` · ${r.flags.map((f) => FLAG_LABELS[f]).join(', ')}` : ''}{r.countsOnly ? ' · nur Anzahl' : ''} · {r.format === 'csv' ? 'CSV' : r.format === 'md' ? 'Markdown' : 'Excel'}
+                      {r.scope === 'year' ? 'Jahr' : r.scope === 'range' ? 'Zeitraum' : 'Monat'}{r.flags.length ? ` · ${r.flags.map((f) => FLAG_LABELS[f]).join(', ')}` : ''}{r.countsOnly ? ' · nur Anzahl' : ''} · {r.format === 'csv' ? 'CSV' : r.format === 'md' ? 'Markdown' : r.format === 'pdf' ? 'PDF' : 'Excel'}
                     </span>
                   </p>
                   <p className="text-xs text-slate-400">
-                    {r.format !== 'xlsx' ? `Ordner ${r.filename}/ · ${r.files.length} Dateien · ` : ''}
+                    {r.format === 'csv' || r.format === 'md' ? `Ordner ${r.filename}/ · ${r.files.length} Dateien · ` : ''}
                     {(r.sizeBytes / 1024).toFixed(1)} KB
                   </p>
                 </div>
@@ -319,7 +329,18 @@ function FinanzamtTab() {
                   />
                   Aktualisieren
                 </button>
-                {r.format === 'xlsx' ? (
+                {r.format === 'xlsx' || r.format === 'pdf' ? (
+                  <>
+                  {r.format === 'pdf' && (
+                    <button
+                      onClick={() => viewPdf(r.filename)}
+                      title="PDF im Browser ansehen"
+                      className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Ansehen
+                    </button>
+                  )}
                   <button
                     onClick={() => download(r.filename)}
                     title="Herunterladen"
@@ -327,6 +348,7 @@ function FinanzamtTab() {
                   >
                     <Download className="h-4 w-4" />
                   </button>
+                  </>
                 ) : (
                   <button
                     onClick={() => setOpenFolder(openFolder === r.filename ? null : r.filename)}
@@ -336,7 +358,7 @@ function FinanzamtTab() {
                   </button>
                 )}
               </div>
-              {r.format !== 'xlsx' && openFolder === r.filename && (
+              {(r.format === 'csv' || r.format === 'md') && openFolder === r.filename && (
                 <ul className="bg-slate-50 px-5 py-2">
                   {r.files.map((f) => (
                     <li key={f} className="flex items-center justify-between py-1 text-xs text-slate-600">

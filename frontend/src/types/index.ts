@@ -171,7 +171,7 @@ export interface MonthlyReport {
   /** Nur bei Zeitraum-Berichten: Endmonat (period ist dann der Startmonat) */
   periodTo: string | null;
   scope: 'month' | 'year' | 'range';
-  format: 'xlsx' | 'csv' | 'md';
+  format: 'xlsx' | 'csv' | 'md' | 'pdf';
   flags: ReportFlag[];
   countsOnly: boolean;
   files: string[];
