@@ -14,6 +14,7 @@ import { SetInitialPasswordPage } from './pages/SetInitialPasswordPage';
 import { UsersPage } from './pages/UsersPage';
 import { LogsPage } from './pages/LogsPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { ShiftLogPage } from './pages/ShiftLogPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useAuth } from './context/AuthContext';
 
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="/prices" element={<PricesPage />} />
         <Route path="/import" element={<ImportPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/schichtprotokoll" element={<ShiftLogPage />} />
         <Route path="/logs" element={<LogsPage />} />
         <Route
           path="/users"

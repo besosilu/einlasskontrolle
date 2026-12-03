@@ -167,6 +167,33 @@ export async function runMigrations() {
         );
       `,
     },
+    {
+      name: '012_shift_logs',
+      sql: `
+        CREATE TABLE IF NOT EXISTS shift_logs (
+          id SERIAL PRIMARY KEY,
+          scope VARCHAR(10) NOT NULL CHECK (scope IN ('day', 'month', 'none')),
+          period VARCHAR(10),
+          title VARCHAR(120) NOT NULL DEFAULT '',
+          created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        -- Tag und Monat gibt es je einmal; Protokolle ohne Datum beliebig oft
+        CREATE UNIQUE INDEX IF NOT EXISTS shift_logs_period_unique ON shift_logs (scope, period) WHERE scope <> 'none';
+        CREATE TABLE IF NOT EXISTS shift_log_entries (
+          id SERIAL PRIMARY KEY,
+          log_id INTEGER NOT NULL REFERENCES shift_logs(id) ON DELETE CASCADE,
+          entry_time TIMESTAMPTZ NOT NULL,
+          text TEXT NOT NULL,
+          created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          edited_at TIMESTAMPTZ,
+          edited_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS shift_log_entries_log_time ON shift_log_entries (log_id, entry_time);
+      `,
+    },
   ];
 
   for (const migration of migrations) {

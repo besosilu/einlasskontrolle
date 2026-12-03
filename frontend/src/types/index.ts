@@ -219,3 +219,33 @@ export interface AutoImportStatus {
   lastImport: { id: number; filename: string; importedAt: string; hadErrors: boolean } | null;
   warnings: string[];
 }
+
+export type ShiftLogScope = 'day' | 'month' | 'none';
+
+export interface ShiftLogSummary {
+  id: number;
+  scope: ShiftLogScope;
+  /** yyyy-MM-dd (Tag), yyyy-MM (Monat) oder null */
+  period: string | null;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string | null;
+  entryCount: number;
+  lastEntryTime: string | null;
+}
+
+export interface ShiftLogEntry {
+  id: number;
+  entryTime: string;
+  text: string;
+  createdAt: string;
+  editedAt: string | null;
+  canDelete: boolean;
+  author: string | null;
+  editedBy: string | null;
+}
+
+export interface ShiftLogDetail extends ShiftLogSummary {
+  entries: ShiftLogEntry[];
+}

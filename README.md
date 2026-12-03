@@ -149,6 +149,10 @@ docker restart einlasskontrolle
 
 Der Ordner `backups/` ist in `.gitignore`, weil er personenbezogene Daten enthält. Er wird inzwischen doppelt genutzt: als Ablage für eigene, manuell erzeugte `pg_dump`-Dateien wie oben **und** als `BACKUP_DIR` der App für die strukturierten JSON-Sicherungen (siehe nächster Abschnitt) - beides kann nebeneinander im selben Ordner liegen.
 
+## Schichtprotokoll
+
+Im Menü **Schichtprotokoll** hält das Einlass-Personal Besonderheiten fest (Scanner-Probleme, defekte Ausweise, Vorfälle) - als Protokoll **pro Tag, pro Monat oder ohne Datum**. Jeder Eintrag hat eine **Uhrzeit**: bei „Neuer Eintrag“ ist die aktuelle Zeit vorbelegt (Button „Jetzt“), sie lässt sich ändern. Einträge sind für alle angemeldeten Benutzer einsehbar und **bearbeitbar** (die Änderung wird mit „bearbeitet von … am …“ gekennzeichnet). Löschen darf den Eintrag der Verfasser oder ein Admin, ein ganzes Protokoll nur ein Admin. „Protokoll heute“ öffnet bzw. legt das Tagesprotokoll an; Tag und Monat gibt es je einmal. Das ist etwas anderes als das Menü „Protokoll“ (technische Import- und Einlass-Logs). API: `/api/v1/shift-logs` (siehe [Plan](docs/plans/2026-12-schichtprotokoll.md)).
+
 ## Statistiken nach Jahr
 
 Auf der Statistik-Seite wählt die Auswahl **Jahr** (oben rechts) das Jahr für Kalender, Übersicht, Pro Tag, Pro Mitglied und Auslastung. Standard ist das aktuelle Jahr; angeboten werden alle Jahre mit Einträgen (Jahre in der Zukunft nicht). API: `GET /stats/years`, `GET /stats/workload?year=yyyy`.
