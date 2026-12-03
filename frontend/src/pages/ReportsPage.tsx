@@ -23,7 +23,7 @@ export function ReportsPage() {
   const [tab, setTab] = useState<'finanzamt' | 'backup'>('finanzamt');
 
   const tabs = [
-    { key: 'finanzamt' as const, label: 'Finanzamt', icon: Landmark },
+    { key: 'finanzamt' as const, label: 'Auswertungen', icon: Landmark },
     ...(isAdmin ? [{ key: 'backup' as const, label: 'Sicherung', icon: Database }] : []),
   ];
 
